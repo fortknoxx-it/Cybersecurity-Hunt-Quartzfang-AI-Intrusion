@@ -1,0 +1,12 @@
+// D1. SSRF scheme probing on a URL-preview endpoint
+// ATT&CK: T1190 Exploit Public-Facing Application
+// Idea: one source tries several non-HTTP URL schemes against the same endpoint (file:// rejected,
+//       gopher:// accepted). Validated on the hunt dataset: returns 203.0.113.87 only.
+// Production: add a time bound, e.g. | where TimeGenerated > ago(1d)
+PortalAccessLog_CL
+| where UrlOriginal has "/api/v1/preview"
+| extend Scheme = tolower(extract(@"url=([A-Za-z]+)(?:://|%3A)", 1, UrlOriginal))
+| where Scheme in ("file","gopher","dict","ftp","ldap","tftp")
+| summarize Schemes=make_set(Scheme), Statuses=make_set(HttpStatusCode),
+    First=min(TimeGenerated), Last=max(TimeGenerated) by SrcIpAddr, UserAgent
+| where array_length(Schemes) >= 2

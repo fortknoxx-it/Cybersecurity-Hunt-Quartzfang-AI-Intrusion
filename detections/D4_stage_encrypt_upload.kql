@@ -1,0 +1,16 @@
+// D4. Archive, encrypt and upload by the same parent process
+// ATT&CK: T1560.001 Archive via Utility, T1567 Exfiltration Over Web Service
+// Idea: tar + gzip + openssl under one parent, followed within 30 minutes by an upload with curl.
+//       Validated on the hunt dataset: returns PID 4401 (staging 08:02:05, upload 08:15:00).
+let stage = DeviceProcessEvents_CL
+| where FileName in ("tar", "gzip", "openssl")
+| summarize Tools = make_set(FileName), StageStart = min(Timestamp), StageEnd = max(Timestamp)
+    by DeviceName, InitiatingProcessId
+| where array_length(Tools) >= 3;
+let upload = DeviceProcessEvents_CL
+| where FileName == "curl" and ProcessCommandLine has_any ("-F", "--data-binary", "-T", "--upload-file")
+| project DeviceName, InitiatingProcessId, UploadTime = Timestamp, UploadCmd = ProcessCommandLine;
+stage
+| join kind=inner upload on DeviceName, InitiatingProcessId
+| where UploadTime between (StageStart .. StageEnd + 30m)
+| summarize arg_min(UploadTime, UploadCmd) by DeviceName, InitiatingProcessId, StageStart

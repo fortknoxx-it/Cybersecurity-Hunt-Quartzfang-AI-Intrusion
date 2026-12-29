@@ -1,0 +1,11 @@
+// D3. Account creation, sudo grant and key generation driven by one script
+// ATT&CK: T1136.001 Create Account: Local Account
+// Idea: the three commands normally come from a package or admin workflow, not from an interpreter
+//       spawned by a reverse shell. Validated on the hunt dataset: returns PID 4401 on sc-portal01.
+let interpreters = dynamic(["python3","python","bash","sh","perl","cron"]);
+DeviceProcessEvents_CL
+| where FileName in ("useradd","usermod","adduser","ssh-keygen")
+| where InitiatingProcessFileName in (interpreters)
+| summarize Cmds=make_set(ProcessCommandLine, 10), First=min(Timestamp), Last=max(Timestamp),
+    Tools=dcount(FileName) by DeviceName, InitiatingProcessFileName, InitiatingProcessId, AccountName
+| where Tools >= 3

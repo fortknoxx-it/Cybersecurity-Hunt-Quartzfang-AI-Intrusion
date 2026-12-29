@@ -1,0 +1,10 @@
+// D2. Root cron job launching an interpreter that contains socket code
+// ATT&CK: T1053.003 Scheduled Task/Job: Cron, T1059.006 Python
+// Idea: cron should not start a root shell or Python process that opens sockets. Validated on the
+//       hunt dataset: returns sc-portal01, python3 under cron PID 4400.
+let shells = dynamic(["python3","python","perl","bash","sh","nc","ncat","ruby"]);
+DeviceProcessEvents_CL
+| where InitiatingProcessFileName =~ "cron" and AccountName == "root" and FileName in (shells)
+| where ProcessCommandLine has_any ("socket","/dev/tcp","subprocess","pty.spawn")
+| summarize Dupes=count(), First=min(Timestamp)
+    by DeviceName, FileName, ProcessCommandLine, InitiatingProcessId

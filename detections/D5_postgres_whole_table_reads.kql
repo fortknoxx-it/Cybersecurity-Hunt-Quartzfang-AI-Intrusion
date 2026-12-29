@@ -1,0 +1,13 @@
+// D5. Whole-table and system-catalog reads against PostgreSQL
+// ATT&CK: T1213.006 Data from Information Repositories: Databases
+// Idea: the application issues narrow, parameterised queries. Unfiltered SELECT * plus pg_shadow and
+//       information_schema reads in a short burst are enumeration. Validated on the hunt dataset:
+//       returns sc-db01 only, five statements.
+Syslog
+| where ProcessName == "postgres" and SyslogMessage startswith "statement:"
+| extend Stmt = tostring(trim_start(@"statement:\s*", SyslogMessage))
+| where Stmt matches regex @"(?i)^select\s+\*\s+from\s+\w+\s*;?$"
+    or Stmt has_any ("pg_shadow","information_schema")
+| summarize Statements=dcount(Stmt), Samples=make_set(Stmt, 6),
+    First=min(TimeGenerated), Last=max(TimeGenerated) by Computer
+| where Statements >= 3
